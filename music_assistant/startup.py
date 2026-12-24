@@ -206,6 +206,18 @@ def prepare_view() -> None:
     LOG.info("Installed %d verified UI assets at %s", len(hashes), view)
 
 
+def prepare_frontend() -> None:
+    """Keep the trusted bridge in sync with the pinned provider downloaded at startup."""
+    from music_assistant_frontend import where
+
+    source = PROVIDERS / DOMAIN / "web"
+    destination = where() / "assets" / "musicbuddy"
+    destination.mkdir(parents=True, exist_ok=True)
+    for name in ("connected.html", "bridge-host.js", "ZOD-LICENSE"):
+        shutil.copyfile(source / name, destination / name)
+    LOG.info("Installed MusicBuddy in-app bridge assets")
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="[MusicBuddy] %(message)s")
     args = [
@@ -231,6 +243,7 @@ def main() -> None:
                 os.environ["PYTHONDEVMODE"] = "1"
                 args.extend(["--dev-providers-dir", str(PROVIDERS)])
                 try:
+                    prepare_frontend()
                     prepare_view()
                 except Exception:
                     LOG.exception("MusicBuddy UI unavailable. MA will start and retry on restart.")
