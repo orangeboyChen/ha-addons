@@ -7,3 +7,4 @@
 ## Add-ons
 
 - [ddns-go](ddns-go/)
+- [Music Assistant · 音乐搭子](qqmusic_musicbuddy/)

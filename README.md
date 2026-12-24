@@ -7,3 +7,4 @@ This repository contains private Home Assistant add-ons maintained for my Home A
 ## Add-ons
 
 - [ddns-go](ddns-go/)
+- [Music Assistant · MusicBuddy](qqmusic_musicbuddy/)

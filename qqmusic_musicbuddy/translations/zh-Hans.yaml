@@ -1,0 +1,10 @@
+configuration:
+  musicbuddy_ref:
+    name: 音乐搭子版本
+    description: main 表示启动时更新，填写完整的 40 位提交 SHA 可锁定版本，off 表示关闭。
+  log_level:
+    name: 日志等级
+    description: 设置 Music Assistant 服务的日志等级。
+  safe_mode:
+    name: 安全模式
+    description: 只启动 MA 核心服务，跳过音乐搭子下载。

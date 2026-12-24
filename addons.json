@@ -3,6 +3,10 @@
     {
       "path": "ddns-go",
       "release_repository": "jeessy2/ddns-go"
+    },
+    {
+      "path": "qqmusic_musicbuddy",
+      "release_repository": "music-assistant/server"
     }
   ]
 }
