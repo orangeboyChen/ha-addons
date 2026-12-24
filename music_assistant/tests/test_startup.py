@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import os
@@ -84,6 +85,7 @@ class StartupTest(unittest.TestCase):
             (self.data / "options.json").write_text(json.dumps(options))
             with (
                 patch.object(startup, "DATA", self.data),
+                patch.object(startup, "prepare_view") as prepare,
                 patch.object(startup, "activate", return_value=True) as refresh,
                 patch.dict(os.environ, {}, clear=True),
                 patch("os.execv") as execute,
@@ -92,27 +94,90 @@ class StartupTest(unittest.TestCase):
                 args = execute.call_args.args[1]
                 self.assertIn("/data", args)
                 if options.get("musicbuddy_ref") == SHA:
+                    prepare.assert_called_once_with()
                     refresh.assert_called_once_with(self.data, startup.PROVIDERS, SHA)
                     self.assertIn("--dev-providers-dir", args)
                     self.assertEqual(os.environ["PYTHONDEVMODE"], "1")
                 else:
+                    prepare.assert_not_called()
                     refresh.assert_not_called()
                     self.assertNotIn("--dev-providers-dir", args)
 
-    def test_media_import_preserves_existing_data(self):
+    def setup_view(self):
         shared = self.data / "media"
         shared.mkdir()
-        options = self.data / "options.json"
-        options.write_text(json.dumps({"musicbuddy_ref": "main"}))
+        folder = self.providers / startup.DOMAIN / "web"
+        folder.mkdir(parents=True)
+        hashes = {"home.js": hashlib.sha256(b"test").hexdigest()}
+        manifest = folder / "assets.json"
+        manifest.write_text(json.dumps(hashes))
+        self.enterContext(patch.object(startup, "PROVIDERS", self.providers))
+        self.enterContext(patch.object(startup, "DATA", self.data))
+        self.enterContext(patch.object(startup, "MEDIA", shared))
+        return manifest
+
+    def test_download_once_and_repair_invalid_cache(self):
+        manifest = self.setup_view()
+
+        def run(args, **kwargs):
+            self.assertEqual(args[-3:-1], ["view", str(manifest)])
+            startup.fetch_view(manifest, Path(args[-1]))
+
         with (
-            patch.object(startup, "DATA", self.data),
-            patch.object(startup, "MEDIA", shared),
-            patch.object(startup, "activate", return_value=True),
+            patch("startup.fetch_asset", return_value=b"test") as get,
+            patch("startup.subprocess.run", side_effect=run) as install,
+        ):
+            startup.prepare_view()
+            startup.prepare_view()
+            get.assert_called_once_with("home.js")
+            self.assertEqual(install.call_count, 1)
+            view = self.data / startup.VIEW
+            view.write_bytes(b"truncated")
+            startup.prepare_view()
+            self.assertEqual(install.call_count, 2)
+            with ZipFile(view) as archive:
+                self.assertEqual(archive.read("home.js"), b"test")
+
+    def test_offline_media_import_and_existing_cache(self):
+        self.setup_view()
+        view = self.data / startup.VIEW
+        shared = startup.MEDIA / startup.VIEW
+        view.write_bytes(b"corrupt")
+        with ZipFile(shared, "w") as bundle:
+            bundle.writestr("home.js", b"test")
+        with patch("startup.subprocess.run") as download:
+            startup.prepare_view()
+            self.assertEqual(view.read_bytes(), shared.read_bytes())
+            shared.write_bytes(b"broken")
+            startup.prepare_view()
+            download.assert_not_called()
+
+    def test_mismatched_asset_does_not_overwrite_previous_version(self):
+        manifest = self.setup_view()
+        view = self.data / startup.VIEW
+        view.write_bytes(b"previous version")
+        with patch("startup.fetch_asset", return_value=b"new"), self.assertRaises(ValueError):
+            startup.fetch_view(manifest, self.data / "staged.zip")
+        with patch("startup.subprocess.run"), self.assertRaises(ValueError):
+            startup.prepare_view()
+        self.assertEqual(view.read_bytes(), b"previous version")
+
+    def test_ui_timeout_keeps_server_and_provider_enabled(self):
+        self.setup_view()
+        with (
+            patch("startup.activate", return_value=True),
+            patch("startup.subprocess.run", side_effect=TimeoutError("offline")),
             patch.dict(os.environ, {}, clear=True),
             patch("os.execv") as execute,
+            self.assertLogs("musicbuddy", level="ERROR"),
         ):
-            for version in (b"first", b"second"):
-                (shared / startup.VIEW).write_bytes(version)
-                startup.main()
-                self.assertEqual((self.data / startup.VIEW).read_bytes(), b"first")
-            self.assertEqual(execute.call_count, 2)
+            startup.main()
+        self.assertIn("--dev-providers-dir", execute.call_args.args[1])
+        self.assertFalse((self.data / startup.VIEW).exists())
+
+    def test_invalid_asset_names_fail_before_fetch(self):
+        manifest = self.setup_view()
+        manifest.write_text(json.dumps({"../escape.js": "b" * 64}))
+        with patch("startup.subprocess.run") as fetch, self.assertRaises(ValueError):
+            startup.prepare_view()
+        fetch.assert_not_called()

@@ -9,9 +9,11 @@ This personal app uses [the Music Assistant image](https://github.com/orangeboyC
 If you installed the previous MusicBuddy app, the new slug gives this app separate storage. Your existing settings and library stay with the previous app.
 
 1. Back up the original Music Assistant app. Stop it and turn off its automatic startup before starting this one. Both use the same host ports. Each app has its own private data directory. This app starts with separate settings and a new library.
-2. Follow the [plugin guide](https://github.com/orangeboyChen/ma-qqmusic-musicbuddy#readme) to prepare an authorized local copy of the original UI. Upload `musicbuddy-view.zip` to the root of the Home Assistant media share. The first start copies it into /data if absent. The plugin verifies the bundled assets. The QQ files remain on your server.
+2. Start the app. After fetching the plugin the launcher checks its local UI against the plugin’s SHA-256 manifest. On first use or a version change it fetches the required public JS and CSS directly from QQ. Use only resources you are authorized to use. Offline installs can put a verified `musicbuddy-view.zip` in the Home Assistant media share before startup.
 3. Start this app and open its Web UI. Set up QQ Music in Music Assistant and add MusicBuddy under Settings → Plugins. Select a player, then enable MusicBuddy. The web console uses the stock MA provider page.
 4. To switch back, stop this app and restart the official one. Avoid simultaneous use of the same storage and ports.
+
+The archive lives at `/data/musicbuddy-view.zip`. A valid cache takes priority over the optional `/media/musicbuddy-view.zip` import. Downloads have a 35-second deadline. If the CDN is unavailable or a hash changes, the previous archive stays intact. MA starts and the launcher retries on restart. Check the app log for `[MusicBuddy]` if the web view returns HTTP 503. The plugin verifies the assets again when opening the page.
 
 ## Options
 

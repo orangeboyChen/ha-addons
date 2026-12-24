@@ -16,6 +16,14 @@ name = json.loads((folder / "manifest.json").read_text())["name"]
 raise SystemExit(0 if ("Loaded manifest for provider " + name) in log.read_text(errors="replace") else 1)
 '; then
     docker exec "$id" python -c 'import sys; sys.path.insert(0,"/tmp/musicbuddy-providers"); import qqmusic_musicbuddy.provider'
+    # Render through the installed plugin so an absent or stale ZIP cannot pass silently.
+    docker exec "$id" python -c '
+import sys
+from pathlib import Path
+sys.path.insert(0, "/tmp/musicbuddy-providers")
+from qqmusic_musicbuddy.view import render_frame
+assert "musicbuddy:runtime" in render_frame(Path("/data"))
+'
     echo "MA registered MusicBuddy and the plugin imports successfully."
     exit 0
   fi

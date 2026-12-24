@@ -1,5 +1,6 @@
 """Refresh the community provider before handing control to the official MA server."""
 
+import hashlib
 import json
 import logging
 import os
@@ -9,14 +10,16 @@ import stat
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.request import urlopen
-from zipfile import BadZipFile, ZipFile
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 REPOSITORY = "orangeboyChen/ma-qqmusic-musicbuddy"
 DOMAIN = "qqmusic_musicbuddy"
 VIEW = "musicbuddy-view.zip"
 LIMIT = 16 * 1024 * 1024
+ASSET_LIMIT = 4 * 1024 * 1024
 DATA = Path("/data")
 MEDIA = Path("/media")
 PROVIDERS = Path("/tmp/musicbuddy-providers")
@@ -122,6 +125,87 @@ def activate(data: Path, providers: Path, ref: str) -> bool:
     return False
 
 
+ASSET_ROOT = "https://y.qq.com/n3/wk_v20/entry/"
+REACT_ROOT = "https://y.qq.com/lib/commercial/h5/"
+SKIN = "https://music-file6.y.qq.com/cosmetic/css/pc-css/skin_deep_default.css"
+
+
+def fetch_asset(filename: str) -> bytes:
+    """Fetch only the pinned UI assets from the provider's public CDN."""
+    if filename == "skin_deep_default.css":
+        url = SKIN
+    elif filename.startswith(("react-", "react-dom-")) and filename.endswith(".min.js"):
+        url = REACT_ROOT + filename
+    else:
+        url = ASSET_ROOT + filename
+    with urlopen(url, timeout=10) as response:
+        return response.read(ASSET_LIMIT + 1)
+
+
+def verify_asset(name: str, content: bytes, expected: str) -> None:
+    if len(content) > ASSET_LIMIT or hashlib.sha256(content).hexdigest() != expected:
+        raise ValueError(f"Unexpected MusicBuddy asset: {name}")
+    content.decode("utf-8")
+
+
+def valid_view(path: Path, hashes: dict[str, str]) -> bool:
+    if not path.is_file():
+        return False
+    try:
+        with ZipFile(path) as archive:
+            for name, digest in hashes.items():
+                with archive.open(name) as file:
+                    verify_asset(name, file.read(ASSET_LIMIT + 1), digest)
+    except (BadZipFile, KeyError, OSError, RuntimeError, ValueError) as err:
+        LOG.warning("Ignoring invalid %s: %s", path, err)
+        return False
+    return True
+
+
+def fetch_view(manifest: Path, destination: Path) -> None:
+    """Keep network requests outside MA and never distribute the web UI in an image."""
+    hashes = json.loads(manifest.read_bytes())
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        contents = workers.map(fetch_asset, hashes)
+        with ZipFile(destination, "w", compression=ZIP_DEFLATED) as bundle:
+            for name, data in zip(hashes, contents, strict=True):
+                verify_asset(name, data, hashes[name])
+                bundle.writestr(name, data)
+
+
+def prepare_view() -> None:
+    """Check the cache, then an offline import, then fetch a fresh verified bundle."""
+    manifest = PROVIDERS / DOMAIN / "web/assets.json"
+    hashes = json.loads(manifest.read_bytes())
+    if not isinstance(hashes, dict) or not 0 < len(hashes) <= 64:
+        raise ValueError("Invalid MusicBuddy UI manifest")
+    for name, digest in hashes.items():
+        if not re.fullmatch(r"[A-Za-z0-9_.~-]+[.](?:js|css)", name) or not re.fullmatch(
+            "[a-f0-9]{64}", digest
+        ):
+            raise ValueError("Invalid MusicBuddy UI asset entry")
+    view = DATA / VIEW
+    if valid_view(view, hashes):
+        LOG.info("Using verified UI cache (%d assets)", len(hashes))
+        return
+    with tempfile.TemporaryDirectory(dir=DATA) as scratch:
+        staged = Path(scratch) / VIEW
+        shared = MEDIA / VIEW
+        if shared.is_file() and shared.stat().st_size <= LIMIT:
+            shutil.copyfile(shared, staged)
+        if not valid_view(staged, hashes):
+            LOG.info("Fetching %d QQ MusicBuddy UI assets", len(hashes))
+            subprocess.run(
+                [sys.executable, "-I", "-B", __file__, "view", str(manifest), str(staged)],
+                timeout=35,
+                check=True,
+            )
+            if not valid_view(staged, hashes):
+                raise ValueError("Downloaded UI did not pass validation")
+        staged.replace(view)
+    LOG.info("Installed %d verified UI assets at %s", len(hashes), view)
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="[MusicBuddy] %(message)s")
     args = [
@@ -146,17 +230,10 @@ def main() -> None:
                 # The same external-provider interface used by the official HA dev app.
                 os.environ["PYTHONDEVMODE"] = "1"
                 args.extend(["--dev-providers-dir", str(PROVIDERS)])
-                view = DATA / VIEW
-                shared = MEDIA / VIEW
-                if not view.exists() and shared.is_file():
-                    with tempfile.TemporaryDirectory(dir=DATA) as tmp:
-                        copy = Path(tmp) / VIEW
-                        shutil.copyfile(shared, copy)
-                        copy.replace(view)
-                if not view.exists():
-                    LOG.warning(
-                        "For the web console, place %s under /media or /data", VIEW
-                    )
+                try:
+                    prepare_view()
+                except Exception:
+                    LOG.exception("MusicBuddy UI unavailable. MA will start and retry on restart.")
             else:
                 LOG.warning("No usable MusicBuddy source. Continuing with MA only.")
     except Exception:
@@ -167,5 +244,7 @@ def main() -> None:
 if __name__ == "__main__":
     if len(sys.argv) == 4 and sys.argv[1] == "download":
         download(sys.argv[2], Path(sys.argv[3]))
+    elif len(sys.argv) == 4 and sys.argv[1] == "view":
+        fetch_view(Path(sys.argv[2]), Path(sys.argv[3]))
     else:
         main()
