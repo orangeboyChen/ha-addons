@@ -1,8 +1,8 @@
-name: Music Assistant · MusicBuddy
+name: Music Assistant
 version: "2.11.2"
-slug: qqmusic_musicbuddy
+slug: music_assistant
 description: Music Assistant stable server with QQ MusicBuddy fetched at startup
-url: https://github.com/orangeboyChen/ha-addons/tree/main/qqmusic_musicbuddy
+url: https://github.com/orangeboyChen/ha-addons/tree/main/music_assistant
 startup: application
 boot: manual
 arch:
@@ -20,7 +20,7 @@ ingress: true
 ingress_port: 8094
 audio: true
 panel_icon: mdi:music-assistant
-panel_title: MA · 音乐搭子
+panel_title: Music Assistant
 panel_admin: false
 uart: false
 apparmor: true
@@ -34,7 +34,7 @@ backup_exclude:
   - .cache/*
   - library.db.backup
 stage: stable
-image: ghcr.io/orangeboychen/ha-addons-qqmusic_musicbuddy
+image: ghcr.io/orangeboychen/ha-addons-music_assistant
 tmpfs: true
 options:
   musicbuddy_ref: "main"

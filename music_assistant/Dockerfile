@@ -4,12 +4,12 @@ ARG UPSTREAM_IMAGE_TAG
 ARG UPSTREAM_RELEASE_TAG=local
 
 LABEL org.opencontainers.image.ref.name="${UPSTREAM_RELEASE_TAG}" \
-      org.opencontainers.image.title="Music Assistant with QQ MusicBuddy" \
+      org.opencontainers.image.title="Music Assistant" \
       org.opencontainers.image.source="https://github.com/orangeboyChen/ha-addons" \
-      org.opencontainers.image.documentation="https://github.com/orangeboyChen/ha-addons/tree/main/qqmusic_musicbuddy" \
+      org.opencontainers.image.documentation="https://github.com/orangeboyChen/ha-addons/tree/main/music_assistant" \
       org.opencontainers.image.base.name="ghcr.io/music-assistant/server:${UPSTREAM_IMAGE_TAG}" \
       org.opencontainers.image.version="${UPSTREAM_IMAGE_TAG}" \
-      io.hass.name="Music Assistant · MusicBuddy" \
+      io.hass.name="Music Assistant" \
       io.hass.version="${UPSTREAM_IMAGE_TAG}"
 
 COPY startup.py /opt/musicbuddy/startup.py

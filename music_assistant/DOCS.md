@@ -1,6 +1,6 @@
-# Music Assistant · MusicBuddy
+# Music Assistant
 
-[English setup](https://github.com/orangeboyChen/ha-addons/blob/main/qqmusic_musicbuddy/README.md) · [中文安装说明](https://github.com/orangeboyChen/ha-addons/blob/main/qqmusic_musicbuddy/README.zh-CN.md)
+[English setup](https://github.com/orangeboyChen/ha-addons/blob/main/music_assistant/README.md) · [中文安装说明](https://github.com/orangeboyChen/ha-addons/blob/main/music_assistant/README.zh-CN.md)
 
 Back up and stop the official Music Assistant app before starting this one. They share ports and have separate data. Place the authorized `musicbuddy-view.zip` in the HA media share, connect QQ Music and enable MusicBuddy in MA settings.
 
