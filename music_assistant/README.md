@@ -1,10 +1,12 @@
-# Music Assistant · MusicBuddy
+# Music Assistant
 
 [简体中文](README.zh-CN.md)
 
-This personal app uses [the MusicBuddy image](https://github.com/orangeboyChen/ha-addons/tree/main/qqmusic_musicbuddy/Dockerfile), based on the official stable MA server with the [QQ MusicBuddy plugin](https://github.com/orangeboyChen/ma-qqmusic-musicbuddy) fetched at startup. It supports amd64 and aarch64 and uses the standard MA Ingress interface.
+This personal app uses [the Music Assistant image](https://github.com/orangeboyChen/ha-addons/tree/main/music_assistant/Dockerfile), based on the official stable MA server with the [QQ MusicBuddy plugin](https://github.com/orangeboyChen/ma-qqmusic-musicbuddy) fetched at startup. It supports amd64 and aarch64 and uses the standard MA Ingress interface.
 
 ## Before switching
+
+If you installed the previous MusicBuddy app, the new slug gives this app separate storage. Your existing settings and library stay with the previous app.
 
 1. Back up the original Music Assistant app. Stop it and turn off its automatic startup before starting this one. Both use the same host ports. Each app has its own private data directory. This app starts with separate settings and a new library.
 2. Follow the [plugin guide](https://github.com/orangeboyChen/ma-qqmusic-musicbuddy#readme) to prepare an authorized local copy of the original UI. Upload `musicbuddy-view.zip` to the root of the Home Assistant media share. The first start copies it into /data if absent. The plugin verifies the bundled assets. The QQ files remain on your server.
@@ -25,7 +27,7 @@ Every 30 minutes, the repository workflow checks releases of [the upstream MA se
 
 ## Local verification
 
-The workflow publishes `ghcr.io/orangeboychen/ha-addons-qqmusic_musicbuddy`. Run these checks from this folder. The smoke test downloads the plugin and starts a temporary MA server, then removes its container.
+The workflow publishes `ghcr.io/orangeboychen/ha-addons-music_assistant`. Run these checks from this folder. The smoke test downloads the plugin and starts a temporary MA server, then removes its container.
 
 ```sh
 python3 -m unittest discover -s tests

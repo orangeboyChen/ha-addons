@@ -1,10 +1,12 @@
-# Music Assistant · 音乐搭子
+# Music Assistant
 
 [English](README.md)
 
-[加载项镜像](https://github.com/orangeboyChen/ha-addons/tree/main/qqmusic_musicbuddy/Dockerfile)基于官方 MA 稳定版，每次启动拉取 [QQ音乐 · 音乐搭子](https://github.com/orangeboyChen/ma-qqmusic-musicbuddy)。支持 amd64、aarch64，沿用 MA 官方 Ingress 入口。
+[加载项镜像](https://github.com/orangeboyChen/ha-addons/tree/main/music_assistant/Dockerfile)基于官方 MA 稳定版，每次启动拉取 [QQ音乐 · 音乐搭子](https://github.com/orangeboyChen/ma-qqmusic-musicbuddy)。支持 amd64、aarch64，沿用 MA 官方 Ingress 入口。
 
 ## 切换步骤
+
+如果你已经安装了旧版搭子加载项，改名后 HA 会把它识别为独立的新加载项。原有配置和曲库仍在旧实例的数据目录中。
 
 1. 备份原来的 Music Assistant，关闭它的开机启动并停止服务。两者使用相同的宿主机端口。新加载项有独立的私有数据目录，首次启动需重新配置音源和曲库。
 2. 按[插件中文文档](https://github.com/orangeboyChen/ma-qqmusic-musicbuddy/blob/main/README.zh-CN.md) 准备有权使用的原版页面资源，将 `musicbuddy-view.zip` 上传到 HA 的 media 共享目录根部。启动时会在 /data 缺包时复制一份，由插件校验文件。资源包保留在你的设备上。
@@ -25,7 +27,7 @@
 
 ## 本地验证
 
-发布到 `ghcr.io/orangeboychen/ha-addons-qqmusic_musicbuddy`。在本目录执行以下命令。启动测试会下载插件并运行临时 MA 实例，退出时清理测试容器。
+发布到 `ghcr.io/orangeboychen/ha-addons-music_assistant`。在本目录执行以下命令。启动测试会下载插件并运行临时 MA 实例，退出时清理测试容器。
 
 ```sh
 python3 -m unittest discover -s tests

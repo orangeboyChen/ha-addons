@@ -1,7 +1,7 @@
 # network rules are only enforced when the profile declares an abi
 abi <abi/3.0>,
 
-profile qqmusic_musicbuddy flags=(attach_disconnected,mediate_deleted) {
+profile music_assistant flags=(attach_disconnected,mediate_deleted) {
   capability,
   file,
   signal,
