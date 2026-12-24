@@ -1,0 +1,66 @@
+name: Build Music Assistant
+
+on:
+  pull_request:
+    paths:
+      - 'music_assistant/**'
+      - 'addons.json'
+      - '.github/workflows/music-assistant.yml'
+      - '.github/workflows/update-ddns-go.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'music_assistant/Dockerfile'
+      - 'music_assistant/startup.py'
+      - 'music_assistant/config.yaml'
+      - 'music_assistant/.dockerignore'
+      - '.github/workflows/music-assistant.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Build and boot MA (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    defaults:
+      run:
+        working-directory: music_assistant
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate startup and fallback
+        run: python3 -m unittest discover -s tests
+      - name: Build the configured stable version
+        run: |
+          set -euo pipefail
+          version=$(ruby -ryaml -e 'puts YAML.load_file("config.yaml").fetch("version")')
+          docker build --pull --platform "linux/${{ matrix.arch }}" \
+            --build-arg "UPSTREAM_IMAGE_TAG=$version" \
+            --build-arg "UPSTREAM_RELEASE_TAG=$version" \
+            --tag music-assistant:check .
+      - name: Confirm MA registers QQ MusicBuddy
+        run: bash tests/smoke.sh music-assistant:check
+
+  publish:
+    name: Publish Music Assistant to GHCR
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      contents: write
+      packages: write
+    uses: ./.github/workflows/update-ddns-go.yml
+    with:
+      addon: music_assistant
+      force_build: true

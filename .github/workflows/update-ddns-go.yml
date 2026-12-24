@@ -1,6 +1,15 @@
 name: Update add-ons
 
 on:
+  workflow_call:
+    inputs:
+      addon:
+        description: Restrict the build to one registered add-on
+        required: true
+        type: string
+      force_build:
+        default: false
+        type: boolean
   schedule:
     - cron: "*/30 * * * *"
   workflow_dispatch:
@@ -10,6 +19,10 @@ on:
         required: false
         default: false
         type: boolean
+
+concurrency:
+  group: update-addons-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -45,6 +58,7 @@ jobs:
         id: prepare_updates
         env:
           GH_TOKEN: ${{ github.token }}
+          ONLY_ADDON: ${{ inputs.addon }}
           FORCE_BUILD: ${{ inputs.force_build || 'false' }}
         run: |
           set -euo pipefail
@@ -117,7 +131,7 @@ jobs:
                     "https://ghcr.io/token?service=ghcr.io&scope=repository:${image_name}:pull" | jq -r '.token')"
                   status="$(curl --silent --show-error --max-time 20 -o /dev/null -w '%{http_code}' \
                     -H "Authorization: Bearer ${token}" \
-                    -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
+                    -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json' \
                     "https://ghcr.io/v2/${image_name}/manifests/${candidate}")"
                   ;;
                 *)
@@ -156,7 +170,7 @@ jobs:
             else
               echo "${addon_dir}: updated ${current} -> ${image_tag} (release ${release_tag})"
             fi
-          done < <(jq -c '.addons[]' "${registry_file}")
+          done < <(jq -c --arg path "$ONLY_ADDON" '.addons[] | select($path == "" or .path == $path)' "${registry_file}")
           if [ -s "${update_file}" ]; then
             echo 'has_updates=true' >> "${GITHUB_OUTPUT}"
           else
