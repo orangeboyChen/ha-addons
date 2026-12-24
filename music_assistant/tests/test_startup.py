@@ -3,6 +3,7 @@ import io
 import json
 import os
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -86,6 +87,7 @@ class StartupTest(unittest.TestCase):
             with (
                 patch.object(startup, "DATA", self.data),
                 patch.object(startup, "prepare_view") as prepare,
+                patch.object(startup, "prepare_frontend") as frontend,
                 patch.object(startup, "activate", return_value=True) as refresh,
                 patch.dict(os.environ, {}, clear=True),
                 patch("os.execv") as execute,
@@ -95,13 +97,31 @@ class StartupTest(unittest.TestCase):
                 self.assertIn("/data", args)
                 if options.get("musicbuddy_ref") == SHA:
                     prepare.assert_called_once_with()
+                    frontend.assert_called_once_with()
                     refresh.assert_called_once_with(self.data, startup.PROVIDERS, SHA)
                     self.assertIn("--dev-providers-dir", args)
                     self.assertEqual(os.environ["PYTHONDEVMODE"], "1")
                 else:
                     prepare.assert_not_called()
+                    frontend.assert_not_called()
                     refresh.assert_not_called()
                     self.assertNotIn("--dev-providers-dir", args)
+
+    def test_frontend_assets_match_the_downloaded_plugin(self):
+        source = self.providers / startup.DOMAIN / "web"
+        source.mkdir(parents=True)
+        frontend = self.data / "frontend"
+        for name in ("connected.html", "bridge-host.js", "ZOD-LICENSE"):
+            (source / name).write_text("pinned-" + name)
+        (source / "frame.html").write_text("untrusted QQ view")
+        with (
+            patch.object(startup, "PROVIDERS", self.providers),
+            patch.dict("sys.modules", {"music_assistant_frontend": types.SimpleNamespace(where=lambda: frontend)}),
+        ):
+            startup.prepare_frontend()
+        assets = frontend / "assets" / "musicbuddy"
+        self.assertEqual({p.name for p in assets.iterdir()}, {"connected.html", "bridge-host.js", "ZOD-LICENSE"})
+        self.assertEqual((assets / "bridge-host.js").read_text(), "pinned-bridge-host.js")
 
     def setup_view(self):
         shared = self.data / "media"

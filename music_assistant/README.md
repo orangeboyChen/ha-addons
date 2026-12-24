@@ -39,3 +39,5 @@ tag=$(ruby -ryaml -e 'puts YAML.load_file("config.yaml").fetch("version")')
 docker build --build-arg UPSTREAM_IMAGE_TAG="$tag" --build-arg UPSTREAM_RELEASE_TAG="$tag" -t buddy:smoke .
 bash tests/smoke.sh buddy:smoke
 ```
+
+The image builds the frontend release installed by the selected official MA image, applies the MusicBuddy route patch, and checks the navigation tests before building. On a same-origin direct connection, MusicBuddy opens inside MA like Party, preserving navigation and the player without a popup. The trusted local bridge can request HTTPS location permission; the original QQ view remains sandboxed. Remote and Ingress sessions retain the standard provider-page entry. This requires a rebuilt image; changing only `musicbuddy_ref` cannot change an old frontend. Startup refreshes the local bridge assets to match the downloaded provider.

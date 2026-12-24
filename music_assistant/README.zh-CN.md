@@ -10,7 +10,7 @@
 
 1. 备份原来的 Music Assistant，关闭它的开机启动并停止服务。两者使用相同的宿主机端口。新加载项有独立的私有数据目录，首次启动需重新配置音源和曲库。
 2. 启动时会根据插件的 SHA-256 清单校验本地界面。首次启动、缺包、文件损坏或版本变更时，加载项会自动从 QQ 下载并校验所需的网页脚本和样式。请确保你有权使用这些资源。离线环境也可以提前把校验过的 `musicbuddy-view.zip` 放进 HA 的 media 共享目录。
-3. 启动加载项，打开 Web UI，在 MA 里登录 QQ 音乐，到「设置 → 插件」添加音乐搭子。选好播放器后开启搭子。网页控制台通过 MA 原生插件页面打开。
+3. 启动加载项，打开 Web UI，在 MA 里登录 QQ 音乐，到「设置 → 插件」添加音乐搭子。选好播放器后开启搭子。侧栏的「QQ音乐 · 音乐搭子」会像 Party 一样在 MA 内打开，保留 MA 导航和播放器，不依赖浏览器弹窗。此功能需要本 PR 构建的新镜像；只更新 `musicbuddy_ref` 不会改变旧镜像的侧栏行为。
 4. 切回时，先停这个加载项，再启动原版。避免两个服务同时占用相同的端口或数据目录。
 
 资源保存在 `/data/musicbuddy-view.zip`。启动时先校验缓存，再检查可选的 `/media/musicbuddy-view.zip` 离线包，最后才访问 QQ。下载限时 35 秒。超时或文件校验失败会保留旧包，MA 照常启动，下次重启重试。网页返回 HTTP 503 时，在加载项日志里查找 `[MusicBuddy]`。插件打开页面时还会再次校验。
@@ -39,3 +39,5 @@ tag=$(ruby -ryaml -e 'puts YAML.load_file("config.yaml").fetch("version")')
 docker build --build-arg UPSTREAM_IMAGE_TAG="$tag" --build-arg UPSTREAM_RELEASE_TAG="$tag" -t buddy:smoke .
 bash tests/smoke.sh buddy:smoke
 ```
+
+镜像构建会读取官方镜像安装的前端版本，从相同版本的官方前端源码应用搭子路由补丁，运行菜单测试并构建。外层是本地可信桥接页，可申请 HTTPS 定位权限；内层 QQ 原版界面仍处于隔离沙箱。远程连接和 Ingress 仍使用 MA 默认插件入口。插件启动更新后会同步桥接静态资源，避免镜像中的旧脚本与新插件不一致。
