@@ -213,6 +213,11 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      - name: Test Music Assistant startup and fallback
+        if: matrix.path == 'music_assistant'
+        working-directory: music_assistant
+        run: python3 -m unittest discover -s tests
+
       - name: Build and push architecture image tags
         run: |
           set -euo pipefail
@@ -226,13 +231,23 @@ jobs:
           fi
           target_image="$(ruby -r yaml -e 'puts YAML.load_file(ARGV[0]).fetch("image")' "$addon_dir/config.yaml")"
           # Each add-on and architecture pair runs in an independent matrix job.
+          target_tag="$target_image:$image_tag-$architecture"
+          output=--push
+          if [ "$addon_dir" = "music_assistant" ]; then
+            output=--load
+          fi
           docker buildx build --pull \
             --platform "linux/$architecture" \
             --build-arg "UPSTREAM_IMAGE_TAG=$image_tag" \
             --build-arg "UPSTREAM_RELEASE_TAG=$release_tag" \
-            --tag "$target_image:$image_tag-$architecture" \
-            --push \
+            --tag "$target_tag" \
+            "$output" \
             "$addon_dir"
+          if [ "$addon_dir" = "music_assistant" ]; then
+            # Push the exact local image that MA booted, even when config.yaml is older.
+            bash "$addon_dir/tests/smoke.sh" "$target_tag"
+            docker push "$target_tag"
+          fi
 
   publish:
     needs: [prepare, build]
