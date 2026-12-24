@@ -23,7 +23,9 @@ If you installed the previous MusicBuddy app, the new slug gives this app separa
 
 The default tracks external code with MA permissions on each restart. The plugin uses MA's development provider loader. If GitHub is unavailable, the launcher tries a validated copy of the same ref in /data. On first boot without a download, MA starts without MusicBuddy. Restart to retry. If an update breaks the plugin, select a known working commit or `off`. The normal MA community catalog is unchanged.
 
-Every 30 minutes, the repository workflow checks releases of [the upstream MA server](https://github.com/music-assistant/server/releases). Plugin updates only require restarting the app.
+## Image builds
+
+Open [Build Music Assistant](https://github.com/orangeboyChen/ha-addons/actions/workflows/music-assistant.yml) and choose **Run workflow → main** to rebuild Music Assistant only. The [scheduled updater](https://github.com/orangeboyChen/ha-addons/actions/workflows/update-ddns-go.yml) checks upstream releases every 30 minutes. Both paths boot the selected amd64 and arm64 images on native runners and verify MusicBuddy before pushing those images to GHCR. Pull requests and branch pushes do not trigger builds.
 
 ## Local verification
 

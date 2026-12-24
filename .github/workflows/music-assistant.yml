@@ -1,0 +1,17 @@
+name: Build Music Assistant
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  publish:
+    name: Build and publish Music Assistant
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/update-ddns-go.yml
+    with:
+      addon: music_assistant
+      force_build: true

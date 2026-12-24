@@ -23,7 +23,9 @@
 
 默认设置会以 MA 的权限运行插件主分支代码，使用 MA 的开发插件加载机制。网络不可用时，优先尝试 /data 里同一引用上次通过校验的缓存。首次下载失败时，MA 仍会单独启动，重启可重试。若更新后插件异常，可以固定到已知可用的提交，或设为 `off`。MA 社区目录沿用官方配置。
 
-本仓库的自动更新任务每 30 分钟检查[MA 官方正式发布](https://github.com/music-assistant/server/releases)。单独更新搭子只需要重启加载项。
+## 镜像构建
+
+打开 [Build Music Assistant](https://github.com/orangeboyChen/ha-addons/actions/workflows/music-assistant.yml)，选中 `main` 并点击「Run workflow」即可单独重建 MA。[定时更新任务](https://github.com/orangeboyChen/ha-addons/actions/workflows/update-ddns-go.yml) 每 30 分钟检查一次上游正式版。两种方式都会在 amd64 和 arm64 原生运行器上启动待发布的镜像，确认搭子注册成功后推送到 GHCR。提 PR 和推送分支都不会触发构建。
 
 ## 本地验证
 
