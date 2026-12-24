@@ -1,0 +1,10 @@
+configuration:
+  musicbuddy_ref:
+    name: MusicBuddy revision
+    description: Use main to refresh on startup, a full 40-character commit SHA to pin, or off to disable.
+  log_level:
+    name: Log level
+    description: Set the Music Assistant server log level.
+  safe_mode:
+    name: Safe mode
+    description: Start only the MA core and skip the plugin download.
