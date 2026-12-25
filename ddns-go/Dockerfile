@@ -2,7 +2,10 @@ ARG UPSTREAM_IMAGE_TAG
 ARG UPSTREAM_RELEASE_TAG
 
 # Rebuild the upstream binary with the Home Assistant Ingress auth patch.
-FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS builder
+
+# Let Go select a newer toolchain when the upstream release requires one.
+ENV GOTOOLCHAIN=auto
 
 ARG UPSTREAM_RELEASE_TAG
 ARG TARGETOS
