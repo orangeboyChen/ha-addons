@@ -4,7 +4,7 @@ FROM ghcr.io/music-assistant/server:${UPSTREAM_IMAGE_TAG} AS frontend-version
 RUN /app/venv/bin/python -c 'from importlib.metadata import version; from pathlib import Path; import re; value = version("music-assistant-frontend"); assert re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+(?:[.]post[0-9]+)?", value), value; Path("/tmp/frontend-version").write_text(value)'
 
 FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS frontend-build
-ARG MUSICBUDDY_BUILD_REF=81f4b2b3b6154ef9eb5da26b16a2a1e2fc8b90b3
+ARG MUSICBUDDY_BUILD_REF=8aed0c6ad564ef4cf7ed1b46170541d9bea3b418
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY --from=frontend-version /tmp/frontend-version /tmp/frontend-version
 WORKDIR /src
@@ -13,11 +13,12 @@ RUN git clone --depth 1 --branch "$(cat /tmp/frontend-version)" https://github.c
     git -C /src/buddy fetch --depth 1 origin "$MUSICBUDDY_BUILD_REF" && git -C /src/buddy checkout --detach FETCH_HEAD
 WORKDIR /src/frontend
 RUN git apply /src/buddy/integrations/ma-frontend.patch && \
+    git apply /src/buddy/integrations/ma-settings-action.patch && \
     mkdir -p public/assets/musicbuddy && \
     cp /src/buddy/qqmusic_musicbuddy/web/connected.html /src/buddy/qqmusic_musicbuddy/web/bridge-host.js /src/buddy/qqmusic_musicbuddy/web/ZOD-LICENSE public/assets/musicbuddy/ && \
     npm install --global "$(node --print 'require("./package.json").packageManager')" && \
     pnpm install --frozen-lockfile
-RUN pnpm exec vitest run src/helpers/provider_pages.test.ts tests/components/navigation && \
+RUN pnpm exec vitest run src/helpers/provider_pages.test.ts tests/components/navigation tests/composables/useConfigAction.test.ts tests/views/ConfigEntryField.test.ts && \
     NODE_OPTIONS=--max-old-space-size=4096 pnpm build
 
 FROM ghcr.io/music-assistant/server:${UPSTREAM_IMAGE_TAG}

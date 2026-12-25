@@ -41,3 +41,5 @@ bash tests/smoke.sh buddy:smoke
 ```
 
 The image builds the frontend release installed by the selected official MA image, applies the MusicBuddy route patch, and checks the navigation tests before building. On a same-origin direct connection, MusicBuddy opens inside MA like Party, preserving navigation and the player without a popup. The trusted local bridge can request HTTPS location permission; the original QQ view remains sandboxed. Remote and Ingress sessions retain the standard provider-page entry. This requires a rebuilt image; changing only `musicbuddy_ref` cannot change an old frontend. Startup refreshes the local bridge assets to match the downloaded provider.
+
+The bundled settings patch puts a Send button beside the MusicBuddy message input. It sends the unsaved text directly, clears it on success, and preserves it on failure. Saving settings never sends a message or commits unrelated edits. This requires rebuilding the image with the updated frontend patch; updating only `musicbuddy_ref` updates the provider page and background logic.
