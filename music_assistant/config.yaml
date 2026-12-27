@@ -1,5 +1,5 @@
 name: Music Assistant
-version: "2.11.2"
+version: "2.11.3"
 slug: music_assistant
 description: Music Assistant stable server with QQ MusicBuddy fetched at startup
 url: https://github.com/orangeboyChen/ha-addons/tree/main/music_assistant
