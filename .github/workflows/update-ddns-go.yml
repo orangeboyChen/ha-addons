@@ -187,6 +187,20 @@ jobs:
             echo EOF
           } >> "${GITHUB_OUTPUT}"
 
+      - name: Verify ddns-go Ingress compatibility
+        if: contains(fromJSON(steps.prepare_updates.outputs.updates).*.path, 'ddns-go')
+        env:
+          ADDON_UPDATES: ${{ steps.prepare_updates.outputs.updates }}
+        run: |
+          set -euo pipefail
+          read -r release_tag image_tag <<< "$(jq -r '.[] | select(.path == "ddns-go") | [.release, .tag] | @tsv' <<< "$ADDON_UPDATES")"
+          test -n "$release_tag"
+          test -n "$image_tag"
+          docker buildx build --pull --progress=plain --target ingress-check \
+            --build-arg "UPSTREAM_RELEASE_TAG=$release_tag" \
+            --build-arg "UPSTREAM_IMAGE_TAG=$image_tag" \
+            ddns-go
+
   build:
     needs: prepare
     if: needs.prepare.outputs.has_updates == 'true'
