@@ -4,21 +4,18 @@ This add-on publishes `ghcr.io/orangeboychen/ha-addons-ddns-go`, a
 multi-architecture image derived from the upstream
 `ghcr.io/jeessy2/ddns-go` image.
 
-## Home Assistant Ingress Patch
+## Home Assistant Ingress
 
-`patches/ha-ingress-auth.patch` is applied to the exact upstream release source
-during the image build. When `DDNS_GO_HA_INGRESS=1` is set, the patch bypasses
-ddns-go's cookie-based web login. Home Assistant has already authenticated the
-request before forwarding it through Ingress, so the UI opens inside Home
-Assistant instead of redirecting to ddns-go's `/login` page.
+Home Assistant authenticates requests before forwarding them. The add-on accepts
+that authentication when Ingress mode is enabled and the TCP peer is Supervisor
+(`172.30.32.2`). Forwarded headers are ignored for this decision. Other peers
+still need a valid ddns-go session for protected routes, and ddns-go's WAN
+restriction remains in effect.
 
-The bypass is limited to that explicit environment variable. A regular
-upstream ddns-go image retains its normal login behavior.
-
-On first start, `run.sh` creates a ddns-go account with an internal username
-and either the configured `pwd` value or a generated password. This preserves
-ddns-go's configuration validation and API behavior while Home Assistant
-Ingress remains the only user-facing authentication boundary.
+On first start, `run.sh` creates an internal ddns-go account with the configured
+`pwd` or a generated password. Ingress requests can save settings with the
+internal credentials when the username or password is missing. Explicit
+credentials continue through ddns-go's own validation.
 
 ## Runtime Options
 
@@ -28,16 +25,15 @@ Ingress port. `frequency` controls the update interval. `pwd` sets the
 internal ddns-go account password; if it is empty, a password is generated on
 first start and retained in the data directory.
 
-## Updating the Patch
+## Checking Upstream Compatibility
 
-When ddns-go changes its authentication implementation, rebuild the patch
-against the new upstream tag and verify that opening the add-on through Home
-Assistant Ingress no longer redirects to `/login`. Keep the patch focused on
-the Ingress authentication boundary; do not disable normal authentication
-unconditionally.
+The Docker build adapts the Go syntax of the upstream authentication and
+configuration handlers. It checks for the expected guards and stops if their
+structure changes. During automatic updates, the `ingress-check` target tests
+the selected release once before the architecture builds start.
 
 The source release tag and the upstream Docker image tag are separate build
-inputs. `UPSTREAM_RELEASE_TAG` selects the source to patch, while
+inputs. `UPSTREAM_RELEASE_TAG` selects the upstream source, while
 `UPSTREAM_IMAGE_TAG` selects the upstream runtime image and the published
 `ha-addons-ddns-go` tag. They are deliberately not derived from one another.
 Both arguments are required when building the Dockerfile.
