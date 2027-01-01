@@ -106,31 +106,27 @@ jobs:
           RELEASE_TAG: ${{ matrix.release }}
         run: |
           set -euo pipefail
-          architecture="$ARCHITECTURE"
-          addon_dir="$ADDON_DIR"
-          image_tag="$IMAGE_TAG"
-          release_tag="$RELEASE_TAG"
-          if [ ! -f "$addon_dir/Dockerfile" ]; then
-            echo "$addon_dir: no Dockerfile, using the upstream image directly"
+          if [ ! -f "$ADDON_DIR/Dockerfile" ]; then
+            echo "$ADDON_DIR: no Dockerfile, using the upstream image directly"
             exit 0
           fi
-          target_image="$(ruby -r yaml -e 'puts YAML.load_file(ARGV[0]).fetch("image")' "$addon_dir/config.yaml")"
+          target_image="$(ruby -r yaml -e 'puts YAML.load_file(ARGV[0]).fetch("image")' "$ADDON_DIR/config.yaml")"
           # Each add-on and architecture pair runs in an independent matrix job.
-          target_tag="$target_image:$image_tag-$architecture"
+          target_tag="$target_image:$IMAGE_TAG-$ARCHITECTURE"
           output=--push
-          if [ "$addon_dir" = "music_assistant" ]; then
+          if [ "$ADDON_DIR" = "music_assistant" ]; then
             output=--load
           fi
           docker buildx build --pull \
-            --platform "linux/$architecture" \
-            --build-arg "UPSTREAM_IMAGE_TAG=$image_tag" \
-            --build-arg "UPSTREAM_RELEASE_TAG=$release_tag" \
+            --platform "linux/$ARCHITECTURE" \
+            --build-arg "UPSTREAM_IMAGE_TAG=$IMAGE_TAG" \
+            --build-arg "UPSTREAM_RELEASE_TAG=$RELEASE_TAG" \
             --tag "$target_tag" \
             "$output" \
-            "$addon_dir"
-          if [ "$addon_dir" = "music_assistant" ]; then
+            "$ADDON_DIR"
+          if [ "$ADDON_DIR" = "music_assistant" ]; then
             # Push the exact local image that MA booted, even when config.yaml is older.
-            bash "$addon_dir/tests/smoke.sh" "$target_tag"
+            bash "$ADDON_DIR/tests/smoke.sh" "$target_tag"
             docker push "$target_tag"
           fi
 
@@ -176,22 +172,20 @@ jobs:
           IMAGE_TAG: ${{ fromJSON(needs.prepare.outputs.update).tag }}
         run: |
           set -euo pipefail
-          addon_dir="$ADDON_DIR"
-          image_tag="$IMAGE_TAG"
-          if [ ! -f "$addon_dir/Dockerfile" ]; then
+          if [ ! -f "$ADDON_DIR/Dockerfile" ]; then
             exit 0
           fi
-          target_image="$(ruby -r yaml -e 'puts YAML.load_file(ARGV[0]).fetch("image")' "$addon_dir/config.yaml")"
+          target_image="$(ruby -r yaml -e 'puts YAML.load_file(ARGV[0]).fetch("image")' "$ADDON_DIR/config.yaml")"
           manifest_sources=()
           while IFS= read -r addon_architecture; do
             case "$addon_architecture" in
               amd64) architecture=amd64 ;;
               aarch64) architecture=arm64 ;;
-              *) echo "$addon_dir: no native GitHub runner is configured for $addon_architecture" >&2; exit 1 ;;
+              *) echo "$ADDON_DIR: no native GitHub runner is configured for $addon_architecture" >&2; exit 1 ;;
             esac
-            manifest_sources+=("$target_image:$image_tag-$architecture")
-          done < <(ruby -r yaml -e 'YAML.load_file(ARGV[0]).fetch("arch").each { |architecture| puts architecture }' "$addon_dir/config.yaml")
-          docker buildx imagetools create --tag "$target_image:$image_tag" "${manifest_sources[@]}"
+            manifest_sources+=("$target_image:$IMAGE_TAG-$architecture")
+          done < <(ruby -r yaml -e 'YAML.load_file(ARGV[0]).fetch("arch").each { |architecture| puts architecture }' "$ADDON_DIR/config.yaml")
+          docker buildx imagetools create --tag "$target_image:$IMAGE_TAG" "${manifest_sources[@]}"
 
   commit:
     needs: [prepare, publish]
