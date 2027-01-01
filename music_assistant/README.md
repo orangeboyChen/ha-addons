@@ -27,7 +27,7 @@ The default tracks external code with MA permissions on each restart. The plugin
 
 ## Image builds
 
-Open [Build Music Assistant](https://github.com/orangeboyChen/ha-addons/actions/workflows/music-assistant.yml) and choose **Run workflow → main** to rebuild Music Assistant only. The [scheduled updater](https://github.com/orangeboyChen/ha-addons/actions/workflows/update-ddns-go.yml) checks upstream releases every 30 minutes. Both paths boot the selected amd64 and arm64 images on native runners and verify MusicBuddy before pushing those images to GHCR. Pull requests and branch pushes do not trigger builds.
+Open [Update add-ons](https://github.com/orangeboyChen/ha-addons/actions/workflows/update-addons.yml) and choose **Run workflow → main** with `addon=music_assistant` and `force_build=true` to rebuild Music Assistant only. Leave the add-on empty to check both registered add-ons. The same action checks upstream releases every 30 minutes, booting selected amd64 and arm64 images on native runners and verifying MusicBuddy before publishing. Relevant pull requests build and smoke-test images without publishing them; branch pushes do not publish.
 
 ## Local verification
 

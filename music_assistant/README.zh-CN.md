@@ -27,7 +27,7 @@
 
 ## 镜像构建
 
-打开 [Build Music Assistant](https://github.com/orangeboyChen/ha-addons/actions/workflows/music-assistant.yml)，选中 `main` 并点击「Run workflow」即可单独重建 MA。[定时更新任务](https://github.com/orangeboyChen/ha-addons/actions/workflows/update-ddns-go.yml) 每 30 分钟检查一次上游正式版。两种方式都会在 amd64 和 arm64 原生运行器上启动待发布的镜像，确认搭子注册成功后推送到 GHCR。提 PR 和推送分支都不会触发构建。
+打开 [Update add-ons](https://github.com/orangeboyChen/ha-addons/actions/workflows/update-addons.yml)，选中 `main` 并点击「Run workflow」，填写 `addon=music_assistant` 并勾选 `force_build` 即可单独重建 MA；留空则检查全部已注册的插件。同一个工作流每 30 分钟检查一次上游正式版，在 amd64 和 arm64 原生运行器上启动待发布的镜像，确认搭子功能通过验证后才推送到 GHCR。相关 PR 会构建并执行 smoke test，但不会发布镜像；推送普通分支也不会触发发布。
 
 ## 本地验证
 
