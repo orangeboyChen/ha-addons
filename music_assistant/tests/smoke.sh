@@ -26,35 +26,19 @@ name = json.loads((folder / "manifest.json").read_text())["name"]
 raise SystemExit(0 if ("Loaded manifest for provider " + name) in log.read_text(errors="replace") else 1)
 '; then
     docker exec "$id" python -c 'import sys; sys.path.insert(0,"/tmp/musicbuddy-providers"); import qqmusic_musicbuddy.provider'
-    # The launcher deliberately starts MA when the external CDN temporarily
-    # fails. Retry its actual verified installation in the fresh smoke
-    # container, rather than accepting a missing ZIP or weakening checks.
-    for view_attempt in 1 2 3; do
-      if docker exec "$id" /app/venv/bin/python -I -B -c '
-import json
-import sys
-sys.path.insert(0, "/opt/musicbuddy")
-import startup
-startup.prepare_view()
-hashes = json.loads((startup.PROVIDERS / startup.DOMAIN / "web/assets.json").read_bytes())
-assert startup.valid_view(startup.DATA / startup.VIEW, hashes), "No verified MusicBuddy UI archive"
-'; then
-        break
-      fi
-      if [ "$view_attempt" -eq 3 ]; then
-        echo "MusicBuddy UI could not be verified after three attempts" >&2
-        exit 1
-      fi
-      sleep 3
-    done
-    # Render through the installed plugin so an absent or stale ZIP cannot pass silently.
-    docker exec "$id" python -c '
-import sys
-from pathlib import Path
-sys.path.insert(0, "/tmp/musicbuddy-providers")
-from qqmusic_musicbuddy.view import render_frame
-assert "musicbuddy:runtime" in render_frame(Path("/data"))
-'
+    # Require actual provider registration and startup fallback. Only the
+    # launcher can classify its own download as an unavailable transport.
+    startup_log="$(docker logs "$id" 2>&1)"
+    initial_network_unavailable=false
+    if grep -Fq 'MusicBuddy UI CDN transport unavailable:' <<< "$startup_log" &&
+      grep -Fq 'MusicBuddy UI unavailable. MA will start and retry on restart.' <<< "$startup_log"; then
+      initial_network_unavailable=true
+    fi
+    script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+    docker exec -i \
+      -e MUSICBUDDY_INITIAL_NETWORK_UNAVAILABLE="$initial_network_unavailable" \
+      -e MUSICBUDDY_REQUIRE_LIVE_VIEW="${MUSICBUDDY_REQUIRE_LIVE_VIEW:-false}" \
+      "$id" /app/venv/bin/python -I -B - < "$script_dir/verify_view.py"
     docker exec "$id" python -c '
 from music_assistant_frontend import where
 from urllib.request import urlopen

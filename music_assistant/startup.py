@@ -1,17 +1,20 @@
 """Refresh the community provider before handing control to the official MA server."""
 
+import errno
 import hashlib
 import json
 import logging
 import os
 import re
 import shutil
+import socket
 import stat
 import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
@@ -162,15 +165,40 @@ def valid_view(path: Path, hashes: dict[str, str]) -> bool:
     return True
 
 
+def is_view_network_unavailable(error: BaseException) -> bool:
+    """Classify only transport failures, never HTTP, TLS verification or integrity errors."""
+    if isinstance(error, HTTPError):
+        return False
+    reason = error.reason if isinstance(error, URLError) else error
+    if isinstance(reason, socket.gaierror):
+        return reason.errno == socket.EAI_AGAIN
+    return isinstance(reason, (TimeoutError, ConnectionError)) or (
+        isinstance(reason, OSError)
+        and reason.errno in (errno.ETIMEDOUT, errno.ENETUNREACH, errno.EHOSTUNREACH)
+    )
+
+
 def fetch_view(manifest: Path, destination: Path) -> None:
     """Keep network requests outside MA and never distribute the web UI in an image."""
     hashes = json.loads(manifest.read_bytes())
+    unavailable = None
     with ThreadPoolExecutor(max_workers=4) as workers:
-        contents = workers.map(fetch_asset, hashes)
+        contents = {name: workers.submit(fetch_asset, name) for name in hashes}
         with ZipFile(destination, "w", compression=ZIP_DEFLATED) as bundle:
-            for name, data in zip(hashes, contents, strict=True):
+            for name, future in contents.items():
+                try:
+                    data = future.result()
+                except OSError as error:
+                    if not is_view_network_unavailable(error):
+                        raise
+                    unavailable = unavailable or error
+                    continue
+                # A reachable asset's integrity error must not be hidden by
+                # an earlier network timeout from another asset.
                 verify_asset(name, data, hashes[name])
                 bundle.writestr(name, data)
+            if unavailable is not None:
+                raise unavailable
 
 
 def prepare_view() -> None:
@@ -197,7 +225,9 @@ def prepare_view() -> None:
             LOG.info("Fetching %d QQ MusicBuddy UI assets", len(hashes))
             subprocess.run(
                 [sys.executable, "-I", "-B", __file__, "view", str(manifest), str(staged)],
-                timeout=35,
+                # Allow the 17 current assets to finish five batches at the
+                # 10-second socket timeout; still bound startup on an outage.
+                timeout=60,
                 check=True,
             )
             if not valid_view(staged, hashes):
@@ -258,6 +288,14 @@ if __name__ == "__main__":
     if len(sys.argv) == 4 and sys.argv[1] == "download":
         download(sys.argv[2], Path(sys.argv[3]))
     elif len(sys.argv) == 4 and sys.argv[1] == "view":
-        fetch_view(Path(sys.argv[2]), Path(sys.argv[3]))
+        try:
+            fetch_view(Path(sys.argv[2]), Path(sys.argv[3]))
+        except OSError as error:
+            if not is_view_network_unavailable(error):
+                raise
+            # Keep the launcher's existing retry/fallback behavior and tell
+            # diagnostics why the verified archive could not be installed.
+            print(f"MusicBuddy UI CDN transport unavailable: {error}", file=sys.stderr)
+            raise SystemExit(75) from error
     else:
         main()
