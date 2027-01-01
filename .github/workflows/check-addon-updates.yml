@@ -1,0 +1,65 @@
+name: Check add-on updates
+
+on:
+  pull_request:
+    paths:
+      - 'addons.json'
+      - '*/config.yaml'
+      - '.github/workflows/**'
+      - '.github/scripts/**'
+      - '.github/tests/**'
+      - 'music_assistant/**'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache: false
+      - name: Validate workflows
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+      - name: Test update planning and independent version commits
+        run: |
+          set -euo pipefail
+          for script in .github/scripts/*.sh; do bash -n "$script"; done
+          python3 -B -m unittest discover -s .github/tests -v
+      - name: Test Music Assistant startup and fallback
+        working-directory: music_assistant
+        run: python3 -m unittest discover -s tests -v
+
+  music-assistant-smoke:
+    name: Build and smoke-test Music Assistant (${{ matrix.architecture }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - architecture: amd64
+            runner: ubuntu-24.04
+          - architecture: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and verify locally without publishing
+        env:
+          ARCHITECTURE: ${{ matrix.architecture }}
+        run: |
+          set -euo pipefail
+          version="$(ruby -r yaml -e 'puts YAML.load_file(ARGV[0]).fetch("version")' music_assistant/config.yaml)"
+          docker buildx build --pull \
+            --platform "linux/$ARCHITECTURE" \
+            --build-arg "UPSTREAM_IMAGE_TAG=$version" \
+            --build-arg "UPSTREAM_RELEASE_TAG=$version" \
+            --tag music-assistant-ci --load music_assistant
+          bash music_assistant/tests/smoke.sh music-assistant-ci

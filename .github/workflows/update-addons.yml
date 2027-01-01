@@ -1,0 +1,57 @@
+name: Update add-ons
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      addon:
+        description: Add-on path from addons.json (leave empty to check all)
+        required: false
+        type: string
+      force_build:
+        description: Rebuild derived add-on images even when the version is unchanged
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: update-addons-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  select:
+    name: Select registered add-ons
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      addons: ${{ steps.matrix.outputs.addons }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Plan add-on checks
+        id: matrix
+        env:
+          ADDON: ${{ inputs.addon }}
+        run: |
+          set -euo pipefail
+          addons="$(bash .github/scripts/select-addons.sh "$ADDON")"
+          echo "addons=$addons" >> "$GITHUB_OUTPUT"
+
+  update:
+    name: Update ${{ matrix.addon }}
+    needs: select
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.select.outputs.addons) }}
+    uses: ./.github/workflows/_update-addon.yml
+    with:
+      addon: ${{ matrix.addon }}
+      force_build: ${{ inputs.force_build || false }}

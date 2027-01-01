@@ -1,0 +1,193 @@
+# Callable implementation; only update-addons.yml is scheduled or dispatched.
+name: Update one add-on
+
+on:
+  workflow_call:
+    inputs:
+      addon:
+        required: true
+        type: string
+      force_build:
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  prepare:
+    outputs:
+      has_update: ${{ steps.prepare_updates.outputs.has_update }}
+      update: ${{ steps.prepare_updates.outputs.update }}
+      builds: ${{ steps.prepare_updates.outputs.builds }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Log in to GitHub Container Registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io \
+            --username "$GITHUB_ACTOR" \
+            --password-stdin
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Check latest upstream release
+        id: prepare_updates
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ADDON: ${{ inputs.addon }}
+          FORCE_BUILD: ${{ inputs.force_build }}
+        run: bash .github/scripts/prepare-addon.sh "$ADDON"
+
+      - name: Verify ddns-go Ingress compatibility
+        if: steps.prepare_updates.outputs.has_update == 'true' && inputs.addon == 'ddns-go'
+        env:
+          ADDON_UPDATE: ${{ steps.prepare_updates.outputs.update }}
+        run: |
+          set -euo pipefail
+          read -r release_tag image_tag <<< "$(jq -r '[.release, .tag] | @tsv' <<< "$ADDON_UPDATE")"
+          test -n "$release_tag"
+          test -n "$image_tag"
+          docker buildx build --pull --progress=plain --target ingress-check \
+            --build-arg "UPSTREAM_RELEASE_TAG=$release_tag" \
+            --build-arg "UPSTREAM_IMAGE_TAG=$image_tag" \
+            ddns-go
+
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.has_update == 'true'
+    name: Build ${{ matrix.path }} (${{ matrix.architecture }})
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.builds) }}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Log in to GitHub Container Registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io \
+            --username "$GITHUB_ACTOR" \
+            --password-stdin
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Test Music Assistant startup and fallback
+        if: matrix.path == 'music_assistant'
+        working-directory: music_assistant
+        run: python3 -m unittest discover -s tests
+
+      - name: Build and push architecture image tags
+        env:
+          ARCHITECTURE: ${{ matrix.architecture }}
+          ADDON_DIR: ${{ matrix.path }}
+          IMAGE_TAG: ${{ matrix.tag }}
+          RELEASE_TAG: ${{ matrix.release }}
+        run: |
+          set -euo pipefail
+          architecture="$ARCHITECTURE"
+          addon_dir="$ADDON_DIR"
+          image_tag="$IMAGE_TAG"
+          release_tag="$RELEASE_TAG"
+          if [ ! -f "$addon_dir/Dockerfile" ]; then
+            echo "$addon_dir: no Dockerfile, using the upstream image directly"
+            exit 0
+          fi
+          target_image="$(ruby -r yaml -e 'puts YAML.load_file(ARGV[0]).fetch("image")' "$addon_dir/config.yaml")"
+          # Each add-on and architecture pair runs in an independent matrix job.
+          target_tag="$target_image:$image_tag-$architecture"
+          output=--push
+          if [ "$addon_dir" = "music_assistant" ]; then
+            output=--load
+          fi
+          docker buildx build --pull \
+            --platform "linux/$architecture" \
+            --build-arg "UPSTREAM_IMAGE_TAG=$image_tag" \
+            --build-arg "UPSTREAM_RELEASE_TAG=$release_tag" \
+            --tag "$target_tag" \
+            "$output" \
+            "$addon_dir"
+          if [ "$addon_dir" = "music_assistant" ]; then
+            # Push the exact local image that MA booted, even when config.yaml is older.
+            bash "$addon_dir/tests/smoke.sh" "$target_tag"
+            docker push "$target_tag"
+          fi
+
+  publish:
+    needs: [prepare, build]
+    if: needs.prepare.outputs.has_update == 'true'
+    name: Publish ${{ inputs.addon }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Log in to GitHub Container Registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io \
+            --username "$GITHUB_ACTOR" \
+            --password-stdin
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Publish multi-architecture manifests
+        env:
+          ADDON_DIR: ${{ inputs.addon }}
+          IMAGE_TAG: ${{ fromJSON(needs.prepare.outputs.update).tag }}
+        run: |
+          set -euo pipefail
+          addon_dir="$ADDON_DIR"
+          image_tag="$IMAGE_TAG"
+          if [ ! -f "$addon_dir/Dockerfile" ]; then
+            exit 0
+          fi
+          target_image="$(ruby -r yaml -e 'puts YAML.load_file(ARGV[0]).fetch("image")' "$addon_dir/config.yaml")"
+          manifest_sources=()
+          while IFS= read -r addon_architecture; do
+            case "$addon_architecture" in
+              amd64) architecture=amd64 ;;
+              aarch64) architecture=arm64 ;;
+              *) echo "$addon_dir: no native GitHub runner is configured for $addon_architecture" >&2; exit 1 ;;
+            esac
+            manifest_sources+=("$target_image:$image_tag-$architecture")
+          done < <(ruby -r yaml -e 'YAML.load_file(ARGV[0]).fetch("arch").each { |architecture| puts architecture }' "$addon_dir/config.yaml")
+          docker buildx imagetools create --tag "$target_image:$image_tag" "${manifest_sources[@]}"
+
+  commit:
+    needs: [prepare, publish]
+    if: needs.prepare.outputs.has_update == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out current branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Commit and push the published version
+        env:
+          ADDON_UPDATE: ${{ needs.prepare.outputs.update }}
+        run: bash .github/scripts/commit-addon.sh

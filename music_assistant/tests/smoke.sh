@@ -3,7 +3,17 @@ set -euo pipefail
 
 # Boot the exact entrypoint with fresh storage and no personal credentials.
 id=$(docker run -d -e MUSICBUDDY_REF="${MUSICBUDDY_SMOKE_REF:-main}" "$1" --log-level verbose)
-trap 'docker rm -fv "$id" >/dev/null' EXIT
+cleanup() {
+  local status=$?
+  if [ "$status" -ne 0 ]; then
+    # A fresh smoke container has no personal credentials. Preserve the
+    # actual launcher/download failure before the container is removed.
+    docker logs "$id" >&2 || true
+  fi
+  docker rm -fv "$id" >/dev/null || true
+  return "$status"
+}
+trap cleanup EXIT
 for attempt in {1..60}; do
   if docker exec "$id" python -c '
 import json
@@ -16,6 +26,24 @@ name = json.loads((folder / "manifest.json").read_text())["name"]
 raise SystemExit(0 if ("Loaded manifest for provider " + name) in log.read_text(errors="replace") else 1)
 '; then
     docker exec "$id" python -c 'import sys; sys.path.insert(0,"/tmp/musicbuddy-providers"); import qqmusic_musicbuddy.provider'
+    # The launcher deliberately starts MA when the external CDN temporarily
+    # fails. Retry its actual verified installation in the fresh smoke
+    # container, rather than accepting a missing ZIP or weakening checks.
+    for view_attempt in 1 2 3; do
+      if docker exec "$id" /app/venv/bin/python -I -B -c '
+import sys
+sys.path.insert(0, "/opt/musicbuddy")
+import startup
+startup.prepare_view()
+'; then
+        break
+      fi
+      if [ "$view_attempt" -eq 3 ]; then
+        echo "MusicBuddy UI could not be verified after three attempts" >&2
+        exit 1
+      fi
+      sleep 3
+    done
     # Render through the installed plugin so an absent or stale ZIP cannot pass silently.
     docker exec "$id" python -c '
 import sys
