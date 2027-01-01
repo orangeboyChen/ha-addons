@@ -4,9 +4,8 @@
 
 This repository contains private Home Assistant Apps (formerly called add-ons).
 Each app is a Home Assistant wrapper around a multi-architecture Docker image or
-an app-specific Docker build. The repository currently provides `ddns-go`, which
-publishes a derived image based on upstream `ghcr.io/jeessy2/ddns-go` and
-exposes its web interface through Home Assistant Ingress.
+an app-specific Docker build. The repository provides derived `ddns-go` and
+`music_assistant` images.
 
 Keep this repository focused on Home Assistant packaging and repository
 automation. Do not copy upstream application source code into this repository
@@ -17,7 +16,9 @@ unless an app explicitly requires a local build.
 ```text
 addons.json                         Root app registry and upstream repositories
 <addon>/config.yaml                 Home Assistant app metadata
-.github/workflows/update-ddns-go.yml Scheduled upstream version updater
+.github/workflows/update-addons.yml Scheduled/manual upstream version updater
+.github/workflows/_update-addon.yml  Callable per-app build and publish jobs
+.github/scripts/                    Update planning and version commit scripts
 README.md                           English repository index
 README.zh-CN.md                     Chinese translation of the repository index
 LICENSE                             MIT license for this repository
@@ -64,19 +65,21 @@ line flags or environment variables; wire them into the image explicitly.
 
 ## Upstream Update Action
 
-`.github/workflows/update-ddns-go.yml` runs every 30 minutes and can also be
-started manually. It reads every entry from the root `addons.json`, queries that
-entry's GitHub `releases/latest` endpoint, reads the image repository from the
-app's Dockerfile (or `config.yaml` when no Dockerfile exists), tries the release
-tag and its common `v`-prefix variant in the implied registry, reads the current version from the
-app's `config.yaml`, and updates only that app when the upstream image tag
+`.github/workflows/update-addons.yml` runs every 30 minutes and can also be
+started manually, optionally with a single registry path and/or forced rebuild.
+It uses a fail-fast-disabled matrix from `addons.json` to start an independent
+callable workflow per selected app. Each one queries that entry's GitHub
+`releases/latest` endpoint, reads the image repository from the app's Dockerfile (or `config.yaml` when no Dockerfile exists), tries the release
+tag and its common `v`-prefix variant in the implied registry, reads the current
+version from the app's `config.yaml`, and updates only that app when the upstream image tag
 changes. Missing target images are built as well. The build matrix is expanded
 from each app's `config.yaml` `arch` list: `amd64` runs on native
 `ubuntu-24.04`, and `aarch64` runs on native `ubuntu-24.04-arm`. Each changed
 app and declared architecture pair is an independent job; per-app manifest jobs
 combine only the declared architectures before the version commit is created.
-The commit contains a summary title and one body line per app showing the old
-and new image tags.
+Each successful app publishes its own manifest before committing its version.
+Its update does not depend on another app succeeding. Concurrent version
+commits rebase and retry without force-pushing or overwriting a changed version.
 
 An app without a `Dockerfile` uses its configured upstream `image` directly and
 is not built by the workflow. The workflow fails instead of committing if such
@@ -91,15 +94,19 @@ so a GitHub release tag does not have to equal the image tag.
 
 The workflow requires repository Actions permissions that allow `contents: write`
 and `packages: write`.
-It checks out the triggering branch and pushes back to that branch with the
-workflow token.
+Once queued, the action resolves the latest main commit and uses that exact
+commit for checks and builds. It checks for a changed version again before
+manifest publication and the successful version commit. The manual action is
+only allowed on main.
 
 ## Validation
 
 Before committing changes, run at least:
 
 ```bash
-ruby -e 'require "json"; require "yaml"; JSON.parse(File.read("addons.json")); YAML.load_file("ddns-go/config.yaml"); YAML.load_file(".github/workflows/update-ddns-go.yml")'
+ruby -e 'require "json"; require "yaml"; JSON.parse(File.read("addons.json")); YAML.load_file("ddns-go/config.yaml"); YAML.load_file("music_assistant/config.yaml"); Dir.glob(".github/workflows/*.yml").each { |path| YAML.load_file(path) }'
+python3 -B -m unittest discover -s .github/tests
+for script in .github/scripts/*.sh; do bash -n "$script"; done
 git diff --check
 ```
 

@@ -1,12 +1,16 @@
+import errno
 import hashlib
 import io
 import json
 import os
+import socket
+import ssl
 import tempfile
 import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import HTTPError, URLError
 from zipfile import ZipFile
 
 import startup
@@ -194,6 +198,44 @@ class StartupTest(unittest.TestCase):
             startup.main()
         self.assertIn("--dev-providers-dir", execute.call_args.args[1])
         self.assertFalse((self.data / startup.VIEW).exists())
+
+    def test_only_network_transport_errors_allow_cdn_fallback(self):
+        for error in (
+            TimeoutError("TLS handshake timed out"),
+            URLError(TimeoutError("TLS handshake timed out")),
+            URLError(socket.gaierror(socket.EAI_AGAIN, "temporary DNS failure")),
+            ConnectionResetError(errno.ECONNRESET, "connection reset"),
+            OSError(errno.ENETUNREACH, "network unavailable"),
+        ):
+            with self.subTest(error=error):
+                self.assertTrue(startup.is_view_network_unavailable(error))
+        for error in (
+            HTTPError("https://example.test", 403, "forbidden", {}, None),
+            URLError(ssl.SSLCertVerificationError(1, "invalid certificate")),
+            URLError("unclassified error"),
+            socket.gaierror(socket.EAI_NONAME, "host not found"),
+            ValueError("Unexpected MusicBuddy asset"),
+            OSError("unexpected file error"),
+        ):
+            with self.subTest(error=error):
+                self.assertFalse(startup.is_view_network_unavailable(error))
+
+    def test_timeout_cannot_mask_other_assets_http_or_integrity_error(self):
+        manifest = self.setup_view()
+        manifest.write_text(json.dumps({
+            "timeout.js": hashlib.sha256(b"expected").hexdigest(),
+            "other.js": hashlib.sha256(b"expected").hexdigest(),
+        }))
+        for other in (b"tampered", HTTPError("https://example.test", 403, "forbidden", {}, None)):
+            def fetch(name):
+                if name == "timeout.js":
+                    raise URLError(TimeoutError("offline"))
+                if isinstance(other, Exception):
+                    raise other
+                return other
+            with patch("startup.fetch_asset", side_effect=fetch):
+                with self.assertRaises(ValueError if isinstance(other, bytes) else HTTPError):
+                    startup.fetch_view(manifest, self.data / "staged.zip")
 
     def test_invalid_asset_names_fail_before_fetch(self):
         manifest = self.setup_view()

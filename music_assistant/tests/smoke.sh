@@ -3,7 +3,17 @@ set -euo pipefail
 
 # Boot the exact entrypoint with fresh storage and no personal credentials.
 id=$(docker run -d -e MUSICBUDDY_REF="${MUSICBUDDY_SMOKE_REF:-main}" "$1" --log-level verbose)
-trap 'docker rm -fv "$id" >/dev/null' EXIT
+cleanup() {
+  local status=$?
+  if [ "$status" -ne 0 ]; then
+    # A fresh smoke container has no personal credentials. Preserve the
+    # actual launcher/download failure before the container is removed.
+    docker logs "$id" >&2 || true
+  fi
+  docker rm -fv "$id" >/dev/null || true
+  return "$status"
+}
+trap cleanup EXIT
 for attempt in {1..60}; do
   if docker exec "$id" python -c '
 import json
@@ -16,14 +26,19 @@ name = json.loads((folder / "manifest.json").read_text())["name"]
 raise SystemExit(0 if ("Loaded manifest for provider " + name) in log.read_text(errors="replace") else 1)
 '; then
     docker exec "$id" python -c 'import sys; sys.path.insert(0,"/tmp/musicbuddy-providers"); import qqmusic_musicbuddy.provider'
-    # Render through the installed plugin so an absent or stale ZIP cannot pass silently.
-    docker exec "$id" python -c '
-import sys
-from pathlib import Path
-sys.path.insert(0, "/tmp/musicbuddy-providers")
-from qqmusic_musicbuddy.view import render_frame
-assert "musicbuddy:runtime" in render_frame(Path("/data"))
-'
+    # Require actual provider registration and startup fallback. Only the
+    # launcher can classify its own download as an unavailable transport.
+    startup_log="$(docker logs "$id" 2>&1)"
+    initial_network_unavailable=false
+    if grep -Fq 'MusicBuddy UI CDN transport unavailable:' <<< "$startup_log" &&
+      grep -Fq 'MusicBuddy UI unavailable. MA will start and retry on restart.' <<< "$startup_log"; then
+      initial_network_unavailable=true
+    fi
+    script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+    docker exec -i \
+      -e MUSICBUDDY_INITIAL_NETWORK_UNAVAILABLE="$initial_network_unavailable" \
+      -e MUSICBUDDY_REQUIRE_LIVE_VIEW="${MUSICBUDDY_REQUIRE_LIVE_VIEW:-false}" \
+      "$id" /app/venv/bin/python -I -B - < "$script_dir/verify_view.py"
     docker exec "$id" python -c '
 from music_assistant_frontend import where
 from urllib.request import urlopen

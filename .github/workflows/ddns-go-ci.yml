@@ -5,7 +5,10 @@ on:
     paths:
       - 'ddns-go/**'
       - '.github/workflows/ddns-go-ci.yml'
-      - '.github/workflows/update-ddns-go.yml'
+      - '.github/workflows/update-addons.yml'
+      - '.github/workflows/_update-addon.yml'
+      - '.github/scripts/prepare-addon.sh'
+      - 'addons.json'
 
 permissions:
   contents: read
