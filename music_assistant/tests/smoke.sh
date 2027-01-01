@@ -31,10 +31,13 @@ raise SystemExit(0 if ("Loaded manifest for provider " + name) in log.read_text(
     # container, rather than accepting a missing ZIP or weakening checks.
     for view_attempt in 1 2 3; do
       if docker exec "$id" /app/venv/bin/python -I -B -c '
+import json
 import sys
 sys.path.insert(0, "/opt/musicbuddy")
 import startup
 startup.prepare_view()
+hashes = json.loads((startup.PROVIDERS / startup.DOMAIN / "web/assets.json").read_bytes())
+assert startup.valid_view(startup.DATA / startup.VIEW, hashes), "No verified MusicBuddy UI archive"
 '; then
         break
       fi

@@ -94,8 +94,10 @@ so a GitHub release tag does not have to equal the image tag.
 
 The workflow requires repository Actions permissions that allow `contents: write`
 and `packages: write`.
-Builds use the triggering commit; successful version commits are made against
-main using the workflow token. The manual action is only allowed on main.
+Once queued, the action resolves the latest main commit and uses that exact
+commit for checks and builds. It checks for a changed version again before
+manifest publication and the successful version commit. The manual action is
+only allowed on main.
 
 ## Validation
 

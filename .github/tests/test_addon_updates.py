@@ -166,6 +166,22 @@ set -euo pipefail
             self.assertEqual(len(builds), 2)
             self.assertTrue(all(item["path"] == path for item in builds))
 
+    def test_publication_checks_current_branch_version(self):
+        update = json.loads(
+            self.plan("music_assistant", MOCK_RELEASE_TAG="2.11.4", MOCK_IMAGE_TAG="2.11.4")["update"]
+        )
+        env = {"ADDON_UPDATE": json.dumps(update)}
+        # A current branch at the planned old or new version is safe.
+        self.run_script("check-addon-version.sh", ".", **env)
+        config = self.root / "music_assistant" / "config.yaml"
+        current = config.read_text()
+        config.write_text(current.replace('version: "2.11.3"', 'version: "2.11.4"'))
+        self.run_script("check-addon-version.sh", ".", **env)
+        config.write_text(current.replace('version: "2.11.3"', 'version: "2.11.5"'))
+        result = self.run_script("check-addon-version.sh", ".", check=False, **env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("refusing stale publication", result.stderr)
+
     def test_missing_upstream_tag_waits_but_registry_error_fails(self):
         waiting = self.plan("music_assistant", MOCK_REGISTRY_STATUS="404")
         self.assertEqual(waiting["has_update"], "false")

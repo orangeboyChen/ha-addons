@@ -7,6 +7,9 @@ on:
       addon:
         required: true
         type: string
+      source_sha:
+        required: true
+        type: string
       force_build:
         default: false
         type: boolean
@@ -26,7 +29,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.source_sha }}
           persist-credentials: false
 
       - name: Log in to GitHub Container Registry
@@ -75,7 +78,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.source_sha }}
           persist-credentials: false
 
       - name: Log in to GitHub Container Registry
@@ -140,7 +143,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.source_sha }}
           persist-credentials: false
 
       - name: Log in to GitHub Container Registry
@@ -154,6 +157,18 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+
+      - name: Check out the latest branch version
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          path: current-main
+          persist-credentials: false
+
+      - name: Refuse a stale publication
+        env:
+          ADDON_UPDATE: ${{ needs.prepare.outputs.update }}
+        run: bash .github/scripts/check-addon-version.sh current-main
 
       - name: Publish multi-architecture manifests
         env:
@@ -187,6 +202,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.ref_name }}
+          fetch-depth: 0
       - name: Commit and push the published version
         env:
           ADDON_UPDATE: ${{ needs.prepare.outputs.update }}
